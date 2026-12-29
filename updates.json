@@ -1,0 +1,14 @@
+{
+  "updates": [
+    {
+      "date": "2026-12-28",
+      "title": "First release",
+      "changes": [
+        "Draw straight and angled walls on a stud grid",
+        "Add doors, room names and an R6 size reference",
+        "Export as PNG, JPG or JSON",
+        "Themes and smooth WASD and zoom controls"
+      ]
+    }
+  ]
+}

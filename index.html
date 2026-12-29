@@ -24,18 +24,27 @@ button:hover{border-color:var(--ink);transform:translateY(-1px)}button:active{tr
 #set.open{transform:none;visibility:visible}
 #set label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
 #set input[type=range]{width:120px}#set button{margin:0 4px 8px 0}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+dialog{border:0;border-radius:8px;padding:20px;width:min(380px,92vw);max-height:80vh;color:var(--ink);box-shadow:0 12px 40px #0004}
+dialog[open]{animation:pop .35s cubic-bezier(.2,.8,.2,1)}dialog::backdrop{background:#0006;animation:fade .35s}
+dialog input{width:100%}dialog button{margin:10px 6px 0 0}dialog li{margin-bottom:4px}
+#log section{animation:pop .45s both}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.97)}}@keyframes fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}::backdrop{animation:none!important}}
 </style>
 </head>
 <body>
 <nav id="bar"></nav>
 <div id="props"></div>
 <div id="wrap"><canvas id="c"></canvas><aside id="set"></aside></div>
+<dialog id="exp"><h3>Export floorplan</h3><p>Choose a name and format. Nothing is saved until you pick one.</p><input id="fname" type="text" value="floorplan">
+<label><input id="folder" type="checkbox" style="width:auto"> Save to a Floorplans folder instead of Downloads (Chrome or Edge)</label><br>
+<button data-ext="png">Save PNG</button><button data-ext="jpg">Save JPG</button><button data-ext="json">Save JSON (editable)</button><button data-ext="">Cancel</button></dialog>
+<dialog id="log"><h3>What’s new</h3><div id="entries"></div><button onclick="this.closest('dialog').close()">Got it</button></dialog>
 <input type="file" id="file" accept=".json" hidden>
 <script>
 const $=id=>document.getElementById(id), cv=$('c'), KEY='floorplan-studs';
 let items=[],undo=[],redo=[],tool='wall',sel=null,start=null,drag=null,mouse={x:0,y:0},view={x:40,y:40,z:16};
-try{items=(JSON.parse(localStorage.getItem(KEY))||[]).filter(o=>o.t==='wall'||o.t==='door'||o.t==='text')}catch(e){}
+try{items=(JSON.parse(localStorage.getItem(KEY))||[]).filter(o=>['wall','door','text','rig'].includes(o.t))}catch(e){}
 
 const BASE={font:'"Arial Narrow",Arial,sans-serif',wall:'#111111',text:'#111111',paper:'#ffffff',grid:'#dfe7ee',size:1,dims:true,lines:true};
 let cfg={...BASE};try{Object.assign(cfg,JSON.parse(localStorage.getItem(KEY+'-look')))}catch(e){}
@@ -65,10 +74,10 @@ function corner(p,from){const q={x:cell(p.x),y:cell(p.y)};if(!from||p.free)retur
  return{x:from.x+Math.round(Math.cos(a))*n,y:from.y+Math.round(Math.sin(a))*n}}
 const len=w=>Math.round((Math.hypot(w.x2-w.x,w.y2-w.y)+1)*10)/10;
 function local(p,o){const a=-(o.r||0)*Math.PI/180,x=p.x-o.x,y=p.y-o.y;return{x:x*Math.cos(a)-y*Math.sin(a),y:x*Math.sin(a)+y*Math.cos(a)}}
-function hit(p){const order=['text','door','wall'];
+function hit(p){const order=['text','rig','door','wall'];
  for(const t of order)for(let i=items.length-1;i>=0;i--){const o=items[i];if(o.t!==t)continue;
   if(t==='wall'){if(onWall(p,o).d<=.6)return o;continue}
-  const q=local(p,o),w=t==='text'?8:o.w,h=t==='text'?2:1;
+  const q=local(p,o),w=t==='text'?8:o.w,h=t==='text'?2:t==='rig'?1.4:1;
   if(Math.abs(q.x)<=w/2&&Math.abs(q.y)<=h/2)return o}return null}
 
 function line(g,a,b,c,d){g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
@@ -83,6 +92,9 @@ function paint(g,o,on){
  else{g.rotate((o.r||0)*Math.PI/180);const w=o.w;
   if(o.t==='door'){g.fillStyle=look.paper;g.fillRect(-w/2,-.52,w,1.04);g.scale(o.mirror?-1:1,o.flip?-1:1);
    g.lineWidth=.2;line(g,-w/2,0,-w/2,-w);g.lineWidth=.06;g.beginPath();g.arc(-w/2,0,w,-Math.PI/2,0);g.stroke()}
+  if(o.t==='rig'){g.lineWidth=.08;const box=(x,bw,color)=>{g.fillStyle=color;g.fillRect(x,-.55,bw,1.1);g.strokeRect(x,-.55,bw,1.1)};
+   box(-2,1,'#f5cd30');box(1,1,'#f5cd30');box(-1,2,'#0d69ac');g.fillStyle='#f5cd30';g.beginPath();g.arc(0,0,.62,0,7);g.fill();g.stroke();
+   g.beginPath();g.moveTo(-.2,.68);g.lineTo(0,.95);g.lineTo(.2,.68);g.stroke()}
   if(o.t==='text')label(g,o.s,0,0,o.size,tc);}
  g.restore()}
 function walls(g,list){
@@ -102,7 +114,7 @@ function walls(g,list){
   g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));if(closed)g.closePath();g.stroke()};
  for(const s of segs)for(const m of[0,1])if(!done.has(s)&&!s.link[m])walk(s,m);
  for(const s of segs)if(!done.has(s))walk(s,0)}
-function scene(g,extra){const rank={wall:0,door:1,text:2},all=extra?[...items,extra]:items;
+function scene(g,extra){const rank={wall:0,door:1,rig:2,text:3},all=extra?[...items,extra]:items;
  walls(g,all.filter(o=>o.t==='wall'));
  [...all].sort((a,b)=>rank[a.t]-rank[b.t]).forEach(o=>paint(g,o,o===sel||o===extra))}
 function draw(){const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight,g=cv.getContext('2d');
@@ -121,6 +133,7 @@ function props(){const p=$('props');p.innerHTML='';
  else if(sel.t==='wall'){const i=document.createElement('input');i.type='number';i.value=len(sel);
   i.onchange=()=>{const b=copy(),k=(+i.value-1)/(Math.hypot(sel.x2-sel.x,sel.y2-sel.y)||1);if(k>0){sel.x2=sel.x+(sel.x2-sel.x)*k;sel.y2=sel.y+(sel.y2-sel.y)*k;commit(b)}props();draw()};
   const deg=Math.round(Math.atan2(sel.y2-sel.y,sel.x2-sel.x)*1800/Math.PI)/10;p.append('Length (studs)',i,'Angle '+deg+'°')}
+ else if(sel.t==='rig'){p.append('R6: 4 wide (X), 1.1 deep (Z), 5.1 tall (Y)');btn('Rotate',()=>sel.r=((sel.r||0)+45)%360)}
  else{field('Width (studs)','w','number');
   
   if(sel.t==='door'){btn('Flip swing',()=>sel.flip=!sel.flip);btn('Swap hinge',()=>sel.mirror=!sel.mirror)}}
@@ -165,24 +178,28 @@ function glide(now){const dt=Math.max(0,Math.min(.05,(now-prev)/1000));prev=now;
 function wake(){if(!moving){prev=performance.now();moving=requestAnimationFrame(glide)}}
 cv.onwheel=e=>{e.preventDefault();const p=pt(e),dy=e.deltaY*(e.deltaMode===1?16:1);ax=p.sx;ay=p.sy;
  zt=Math.max(4,Math.min(60,zt*Math.exp(-dy*(e.ctrlKey?.01:.0018))));wake()};
-addEventListener('keydown',e=>{if(!MOVE[e.code]||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();held.add(e.code);wake()});
+addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||!MOVE[e.code]||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();held.add(e.code);wake()});
 addEventListener('keyup',e=>held.delete(e.code));
 addEventListener('blur',()=>held.clear());
 
 let dir=null;
-async function store(ext,blob){const d=new Date(),name='floorplan-'+new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace(/[T:]/g,'-')+'.'+ext;
- if(window.showDirectoryPicker){try{
+function download(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);$('props').textContent='Downloaded '+name+'. Check your Downloads folder.'}
+async function store(name,blob){
+ if($('folder').checked&&window.showDirectoryPicker){try{
    if(!dir){const root=await showDirectoryPicker({id:'plans',mode:'readwrite',startIn:'documents'});dir=root.name==='Floorplans'?root:await root.getDirectoryHandle('Floorplans',{create:true})}
-   const out=await(await dir.getFileHandle(name,{create:true})).createWritable();await out.write(blob);await out.close();
-   $('props').textContent='Saved '+name+' in your Floorplans folder.';return}
-  catch(e){if(e.name==='AbortError')return;dir=null}}
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
- alert('Could not write to a folder, so '+name+' went to your downloads.')}
-function png(){if(!items.length)return alert('Draw something first.');
+   let file=name,exists=true;try{await dir.getFileHandle(file)}catch(e){exists=false}
+   if(exists)file=name.replace(/(\.\w+)$/,'-'+Date.now()+'$1');
+   const out=await(await dir.getFileHandle(file,{create:true})).createWritable();await out.write(blob);await out.close();
+   $('props').textContent='Saved '+file+' in your Floorplans folder.';return}
+  catch(e){dir=null}}
+ download(name,blob)}
+const valid=o=>o&&['wall','door','text','rig'].includes(o.t)&&[o.x,o.y,...(o.t==='wall'?[o.x2,o.y2]:o.t==='text'?[o.size]:[o.w])].every(Number.isFinite)&&(o.t!=='text'||typeof o.s==='string');
+function picture(name,ext){if(!items.length)return alert('Draw something first.');
  const xs=[],ys=[];for(const o of items){const r=o.t==='wall'?4:o.w||8;xs.push(o.x-r,(o.x2??o.x)+r);ys.push(o.y-r,(o.y2??o.y)+r)}
  const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y,z=Math.min(20,4000/Math.max(w,h)),c=document.createElement('canvas'),g=c.getContext('2d');
  c.width=w*z;c.height=h*z;g.fillStyle=look.paper;g.fillRect(0,0,c.width,c.height);g.scale(z,z);g.translate(-x,-y);
- const s=sel;sel=null;scene(g);sel=s;c.toBlob(b=>store('png',b))}
+ const s=sel;sel=null;scene(g);sel=s;c.toBlob(b=>store(name,b),ext==='jpg'?'image/jpeg':'image/png',.95)}
 
 const tools={select:'Select',wall:'Wall',door:'Door',text:'Room name'};
 function setTool(t){tool=t;sel=start=null;for(const k in tools)$(k).className=k===t?'on':'';props();draw()}
@@ -190,11 +207,14 @@ function add(name,f,id){const b=document.createElement('button');b.textContent=n
 for(const k in tools)add(tools[k],()=>setTool(k),k);
 $('bar').append(document.createElement('i'));
 add('Undo',()=>step(undo,redo));add('Redo',()=>step(redo,undo));
-add('Save file',()=>store('json',new Blob([copy()],{type:'application/json'})));
-add('Open file',()=>$('file').click());add('Export picture',png);
+add('Add R6',()=>{const b=copy(),o={t:'rig',x:Math.round((cv.clientWidth/2-view.x)/view.z),y:cell((cv.clientHeight/2-view.y)/view.z),w:4,r:0};items.push(o);commit(b);setTool('select');sel=o;props();draw()});
+add('Open file',()=>$('file').click());add('Export',()=>$('exp').showModal());
+$('exp').onclick=e=>{const ext=e.target.dataset.ext;if(ext===undefined)return;$('exp').close();if(!ext)return;
+ const name=($('fname').value.replace(/[^\w\- ]/g,'').trim()||'floorplan')+'.'+ext;
+ if(ext==='json')store(name,new Blob([copy()],{type:'application/json'}));else picture(name,ext)};
 add('Clear all',()=>{const b=copy();items=[];sel=start=null;commit(b);props();draw()});
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d))throw 0;const b=copy();items=d.filter(o=>o.t==='wall'||o.t==='door'||o.t==='text');sel=start=null;commit(b);props();draw()}catch(x){alert('That is not a floorplan file.')}e.target.value=''};
-onkeydown=e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d))throw 0;const b=copy();items=d.filter(valid);sel=start=null;commit(b);props();draw()}catch(x){alert('That is not a floorplan file.')}e.target.value=''};
+onkeydown=e=>{if(document.querySelector('dialog[open]')||/INPUT|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase();
  if(k==='escape'){start=sel=null}
  else if((k==='delete'||k==='backspace')&&sel){const b=copy();del();commit(b)}
  else if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();return step(undo,redo)}
@@ -214,6 +234,10 @@ function settings(){const p=$('set');p.innerHTML='<h3>Settings</h3>';
 add('Settings',()=>$('set').classList.toggle('open'));settings();
 new ResizeObserver(draw).observe($('wrap'));
 setTool('wall');
+fetch('updates.json',{cache:'no-store'}).then(r=>r.json()).then(({updates})=>{if(!updates.length)return;
+ updates.forEach((u,i)=>{const box=document.createElement('section'),h=document.createElement('h4'),ul=document.createElement('ul');box.style.animationDelay=i*.1+'s';
+  h.textContent=u.title+' ('+u.date+')';for(const c of u.changes){const li=document.createElement('li');li.textContent=c;ul.append(li)}box.append(h,ul);$('entries').append(box)});
+ $('log').showModal()}).catch(()=>{});
 </script>
 </body>
 </html>
