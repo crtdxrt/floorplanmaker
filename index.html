@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Floorplan maker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Bebas+Neue&family=Caveat&family=Montserrat&family=Orbitron&family=Oswald&family=Patrick+Hand&family=Playfair+Display&family=Press+Start+2P&family=Roboto+Mono&display=swap">
 <style>
 :root{--bg:#e8edf1;--ink:#17324d;--panel:#fff;--hi:#d1495b}
 *{box-sizing:border-box}
@@ -30,6 +31,14 @@ dialog input{width:100%}dialog button{margin:10px 6px 0 0}dialog li{margin-botto
 #log section{animation:pop .45s both}
 @keyframes pop{from{opacity:0;transform:translateY(16px) scale(.97)}}@keyframes fade{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}::backdrop{animation:none!important}}
+body{font-size:15px}
+nav{gap:8px;padding:12px 16px;border:0;box-shadow:0 2px 10px #0000000f;z-index:1}
+button,select,input[type=text],input[type=number]{min-height:40px;padding:8px 14px;border-radius:10px;border-color:#d5dee6}
+nav button.on{box-shadow:0 3px 10px #17324d55}
+#props{padding:10px 16px;gap:10px;min-height:60px;background:#f5f8fa;color:#4a6175}
+#set{width:280px;padding:20px}#set label{margin-bottom:16px}
+dialog{border-radius:16px;padding:24px}
+:focus-visible{outline:3px solid #4c8bd9;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -55,6 +64,10 @@ function restyle(change){Object.assign(cfg,change);try{localStorage.setItem(KEY+
  const tick=now=>{const t=Math.max(0,Math.min(1,(now-t0)/ms));look={...cfg,size:from.size+(cfg.size-from.size)*t};
   for(const k of['wall','text','paper','grid'])look[k]=mix(from[k],cfg[k],t);draw();if(t<1)anim=requestAnimationFrame(tick)};
  anim=requestAnimationFrame(tick)}
+let turn=0,turnTo=0;
+function toWorld(sx,sy){const x=sx-view.x,y=sy-view.y,c=Math.cos(turn),s=Math.sin(turn);return{x:(x*c+y*s)/view.z,y:(y*c-x*s)/view.z}}
+function pin(sx,sy,w){const c=Math.cos(turn),s=Math.sin(turn);view.x=sx-(w.x*c-w.y*s)*view.z;view.y=sy-(w.x*s+w.y*c)*view.z}
+function spin(){turnTo+=Math.PI/2;wake()}
 const cell=v=>Math.floor(v)+.5;
 const edge=(v,size)=>Math.round(v-size/2)+size/2;
 const studs=n=>n+(n===1?' STUD':' STUDS');
@@ -86,7 +99,7 @@ function label(g,str,x,y,px,color){g.save();g.translate(x,y);g.scale(.05,.05);g.
 function paint(g,o,on){
  const c=on?'#d1495b':look.wall,tc=on?c:look.text;g.save();g.strokeStyle=c;g.lineWidth=.1;g.translate(o.x,o.y);
  if(o.t==='wall'){const dx=o.x2-o.x,dy=o.y2-o.y,L=len(o);if(on){g.lineWidth=1;line(g,0,0,dx,dy)}if(!look.dims){g.restore();return}
-  g.translate(dx/2,dy/2);let a=Math.atan2(dy,dx);if(a>=Math.PI/2)a-=Math.PI;if(a<-Math.PI/2)a+=Math.PI;g.rotate(a);g.lineWidth=.06;g.lineCap='butt';
+  g.translate(dx/2,dy/2);let a=Math.atan2(dy,dx);const v=Math.atan2(Math.sin(a+turn),Math.cos(a+turn));if(v>Math.PI/2-.01||v<-Math.PI/2-.01)a+=Math.PI;g.rotate(a);g.lineWidth=.06;g.lineCap='butt';
   line(g,-L/2,-1.2,L/2,-1.2);for(const x of[-L/2,L/2]){line(g,x,-1.6,x,-.8);line(g,x-.25,-.95,x+.25,-1.45)}
   label(g,studs(L),0,-1.9,.8,tc)}
  else{g.rotate((o.r||0)*Math.PI/180);const w=o.w;
@@ -95,7 +108,7 @@ function paint(g,o,on){
   if(o.t==='rig'){g.lineWidth=.08;const box=(x,bw,color)=>{g.fillStyle=color;g.fillRect(x,-.55,bw,1.1);g.strokeRect(x,-.55,bw,1.1)};
    box(-2,1,'#f5cd30');box(1,1,'#f5cd30');box(-1,2,'#0d69ac');g.fillStyle='#f5cd30';g.beginPath();g.arc(0,0,.62,0,7);g.fill();g.stroke();
    g.beginPath();g.moveTo(-.2,.68);g.lineTo(0,.95);g.lineTo(.2,.68);g.stroke()}
-  if(o.t==='text')label(g,o.s,0,0,o.size,tc);}
+  if(o.t==='text'){g.rotate(-turn);label(g,o.s,0,0,o.size,tc)}}
  g.restore()}
 function walls(g,list){
  const same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.1;
@@ -119,14 +132,13 @@ function scene(g,extra){const rank={wall:0,door:1,rig:2,text:3},all=extra?[...it
  [...all].sort((a,b)=>rank[a.t]-rank[b.t]).forEach(o=>paint(g,o,o===sel||o===extra))}
 function draw(){const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight,g=cv.getContext('2d');
  const pw=Math.round(W*d),ph=Math.round(H*d);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}g.setTransform(d,0,0,d,0,0);g.fillStyle=look.paper;g.fillRect(0,0,W,H);
- const s=view.z;g.lineWidth=1;g.strokeStyle=look.grid;
- if(look.lines){for(let x=((view.x%s)+s)%s;x<W;x+=s)line(g,x,0,x,H);
- for(let y=((view.y%s)+s)%s;y<H;y+=s)line(g,0,y,W,y)}
- g.translate(view.x,view.y);g.scale(view.z,view.z);
+ g.translate(view.x,view.y);g.rotate(turn);g.scale(view.z,view.z);
+ if(look.lines){const c=[[0,0],[W,0],[0,H],[W,H]].map(a=>toWorld(...a)),xs=c.map(q=>q.x),ys=c.map(q=>q.y),x0=Math.floor(Math.min(...xs)),x1=Math.max(...xs),y0=Math.floor(Math.min(...ys)),y1=Math.max(...ys);
+  g.lineWidth=1/view.z;g.strokeStyle=look.grid;for(let x=x0;x<=x1;x++)line(g,x,y0,x,y1);for(let y=y0;y<=y1;y++)line(g,x0,y,x1,y)}
  const e=start&&corner(mouse,start);scene(g,e&&{t:'wall',x:start.x,y:start.y,x2:e.x,y2:e.y})}
 
 function props(){const p=$('props');p.innerHTML='';
- if(!sel){p.textContent={wall:'Click each corner. Walls snap to 45° angles; hold Shift for any angle. Esc or right-click to finish.',select:'Click an item to edit it, drag to move it. Drag empty space to pan.',door:'Click on a wall to add a door.',text:'Click to add a room name.'}[tool]+' WASD to move, scroll to zoom.';return}
+ if(!sel){p.textContent={wall:'Click each corner. Walls snap to 45° angles; hold Shift for any angle. Esc or right-click to finish.',select:'Click an item to edit it, drag to move it. Drag empty space to pan.',door:'Click on a wall to add a door.',text:'Click to add a room name.'}[tool]+' WASD to move, scroll to zoom, middle-click to turn.';return}
  const field=(name,key,type)=>{const i=document.createElement('input');i.type=type;i.value=sel[key];i.onchange=()=>{const b=copy(),v=type!=='number'?i.value:key==='size'?+i.value:Math.round(+i.value);if(type!=='number'||v>0){sel[key]=v;if(sel.t!=='text')seat(sel,sel);commit(b)}draw()};p.append(name,i)};
  const btn=(n,f)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const was=copy();f();commit(was);props();draw()};p.append(b)};
  if(sel.t==='text'){field('Name','s','text');field('Text height','size','number')}
@@ -141,11 +153,11 @@ function props(){const p=$('props');p.innerHTML='';
  btn('Delete',del)}
 function del(){items=items.filter(o=>o!==sel);sel=null}
 
-const pt=e=>{const r=cv.getBoundingClientRect();return{sx:e.clientX-r.left,sy:e.clientY-r.top,x:(e.clientX-r.left-view.x)/view.z,y:(e.clientY-r.top-view.y)/view.z}};
+const pt=e=>{const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;return{sx,sy,...toWorld(sx,sy)}};
 cv.onpointerdown=e=>{const p=pt(e);p.free=e.shiftKey;mouse=p;document.activeElement.blur();
  if(e.button===2){start=null;draw();return}
  cv.setPointerCapture(e.pointerId);const before=copy();
- if(e.button===1){drag={pan:true,p};return}
+ if(e.button===1){e.preventDefault();drag={pan:true,p,middle:{sx:p.sx,sy:p.sy}};return}
  if(tool==='select'){sel=hit(p);
   const kids=sel&&sel.t==='wall'?items.filter(o=>(o.t==='door')&&onWall(o,sel).d<2):[];
   drag=sel?{p,before,list:[sel,...kids].map(o=>[o,{...o}])}:{pan:true,p}}
@@ -161,7 +173,7 @@ cv.onpointermove=e=>{const p=pt(e);p.free=e.shiftKey;mouse=p;
   for(const [o,s] of drag.list){o.x=s.x+dx;o.y=s.y+dy;if(o.t==='wall'){o.x2=s.x2+dx;o.y2=s.y2+dy}}
   if(sel.t==='door')seat(sel,p)}
  if(drag||start)draw()};
-cv.onpointerup=cv.onpointercancel=()=>{if(drag&&drag.before)commit(drag.before);drag=null};
+cv.onpointerup=cv.onpointercancel=e=>{const m=drag&&drag.middle;if(m&&e.type==='pointerup'&&Math.hypot(pt(e).sx-m.sx,pt(e).sy-m.sy)<5)spin();if(drag&&drag.before)commit(drag.before);drag=null};
 cv.oncontextmenu=e=>e.preventDefault();
 const held=new Set(),MOVE={KeyW:[0,1],KeyA:[1,0],KeyS:[0,-1],KeyD:[-1,0]};
 let vx=0,vy=0,zt=view.z,ax=0,ay=0,moving=0,prev=0;
@@ -169,12 +181,13 @@ function glide(now){const dt=Math.max(0,Math.min(.05,(now-prev)/1000));prev=now;
  let tx=0,ty=0;for(const k of held){tx+=MOVE[k][0];ty+=MOVE[k][1]}
  const n=Math.hypot(tx,ty)||1,ease=1-Math.exp(-dt*10);
  vx+=(tx/n*650-vx)*ease;vy+=(ty/n*650-vy)*ease;view.x+=vx*dt;view.y+=vy*dt;
- const wx=(ax-view.x)/view.z,wy=(ay-view.y)/view.z;let z=view.z*Math.pow(zt/view.z,1-Math.exp(-dt*14));
+ const at=toWorld(ax,ay);let z=view.z*Math.pow(zt/view.z,1-Math.exp(-dt*14));
  if(Math.abs(z/zt-1)<.001)z=zt;
- if(z!==view.z)view={x:ax-wx*z,y:ay-wy*z,z};
- if(mouse.sx!==undefined){mouse.x=(mouse.sx-view.x)/view.z;mouse.y=(mouse.sy-view.y)/view.z}
+ if(z!==view.z){view.z=z;pin(ax,ay,at)}
+ if(turn!==turnTo){const cx=cv.clientWidth/2,cy=cv.clientHeight/2,mid=toWorld(cx,cy);turn+=(turnTo-turn)*ease;if(Math.abs(turnTo-turn)<.002)turn=turnTo;pin(cx,cy,mid)}
+ if(mouse.sx!==undefined)Object.assign(mouse,toWorld(mouse.sx,mouse.sy));
  draw();
- if(held.size||Math.hypot(vx,vy)>2||view.z!==zt)moving=requestAnimationFrame(glide);else{moving=0;vx=vy=0}}
+ if(held.size||Math.hypot(vx,vy)>2||view.z!==zt||turn!==turnTo)moving=requestAnimationFrame(glide);else{moving=0;vx=vy=0}}
 function wake(){if(!moving){prev=performance.now();moving=requestAnimationFrame(glide)}}
 cv.onwheel=e=>{e.preventDefault();const p=pt(e),dy=e.deltaY*(e.deltaMode===1?16:1);ax=p.sx;ay=p.sy;
  zt=Math.max(4,Math.min(60,zt*Math.exp(-dy*(e.ctrlKey?.01:.0018))));wake()};
@@ -199,7 +212,7 @@ function picture(name,ext){if(!items.length)return alert('Draw something first.'
  const xs=[],ys=[];for(const o of items){const r=o.t==='wall'?4:o.w||8;xs.push(o.x-r,(o.x2??o.x)+r);ys.push(o.y-r,(o.y2??o.y)+r)}
  const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y,z=Math.min(20,4000/Math.max(w,h)),c=document.createElement('canvas'),g=c.getContext('2d');
  c.width=w*z;c.height=h*z;g.fillStyle=look.paper;g.fillRect(0,0,c.width,c.height);g.scale(z,z);g.translate(-x,-y);
- const s=sel;sel=null;scene(g);sel=s;c.toBlob(b=>store(name,b),ext==='jpg'?'image/jpeg':'image/png',.95)}
+ const s=sel,t=turn;sel=null;turn=0;scene(g);sel=s;turn=t;c.toBlob(b=>store(name,b),ext==='jpg'?'image/jpeg':'image/png',.95)}
 
 const tools={select:'Select',wall:'Wall',door:'Door',text:'Room name'};
 function setTool(t){tool=t;sel=start=null;for(const k in tools)$(k).className=k===t?'on':'';props();draw()}
@@ -207,7 +220,7 @@ function add(name,f,id){const b=document.createElement('button');b.textContent=n
 for(const k in tools)add(tools[k],()=>setTool(k),k);
 $('bar').append(document.createElement('i'));
 add('Undo',()=>step(undo,redo));add('Redo',()=>step(redo,undo));
-add('Add R6',()=>{const b=copy(),o={t:'rig',x:Math.round((cv.clientWidth/2-view.x)/view.z),y:cell((cv.clientHeight/2-view.y)/view.z),w:4,r:0};items.push(o);commit(b);setTool('select');sel=o;props();draw()});
+add('Add R6',()=>{const b=copy(),o={t:'rig',x:Math.round(toWorld(cv.clientWidth/2,cv.clientHeight/2).x),y:cell(toWorld(cv.clientWidth/2,cv.clientHeight/2).y),w:4,r:0};items.push(o);commit(b);setTool('select');sel=o;props();draw()});
 add('Open file',()=>$('file').click());add('Export',()=>$('exp').showModal());
 $('exp').onclick=e=>{const ext=e.target.dataset.ext;if(ext===undefined)return;$('exp').close();if(!ext)return;
  const name=($('fname').value.replace(/[^\w\- ]/g,'').trim()||'floorplan')+'.'+ext;
@@ -221,7 +234,7 @@ onkeydown=e=>{if(document.querySelector('dialog[open]')||/INPUT|SELECT/.test(e.t
  else if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();return step(redo,undo)}
  else return;props();draw()};
 const THEMES={Classic:BASE,Blueprint:{wall:'#ffffff',text:'#e8f4ff',paper:'#1d4e89',grid:'#35679f'},Dark:{wall:'#e6e6e6',text:'#ffffff',paper:'#1e1f22',grid:'#33353a'},Sepia:{wall:'#4a3428',text:'#4a3428',paper:'#f3ead8',grid:'#ddd0b5'}};
-const FONTS={Architect:BASE.font,Clean:'Arial,sans-serif',Handwritten:'"Comic Sans MS","Comic Neue",cursive',Serif:'Georgia,serif',Typewriter:'"Courier New",monospace'};
+const FONTS={Draftsman:'"Architects Daughter",cursive',Sketch:'"Patrick Hand",cursive',Script:'Caveat,cursive',Condensed:'Oswald,sans-serif',Poster:'"Bebas Neue",sans-serif',Modern:'Montserrat,sans-serif',Elegant:'"Playfair Display",serif',Code:'"Roboto Mono",monospace',SciFi:'Orbitron,sans-serif',Pixel:'"Press Start 2P",monospace',Architect:BASE.font,Clean:'Arial,sans-serif',Handwritten:'"Comic Sans MS","Comic Neue",cursive',Serif:'Georgia,serif',Typewriter:'"Courier New",monospace'};
 function settings(){const p=$('set');p.innerHTML='<h3>Settings</h3>';
  for(const n in THEMES){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const{wall,text,paper,grid}=THEMES[n];restyle({wall,text,paper,grid});settings()};p.append(b)}
  const row=(name,el,key,prop='value',ev='oninput')=>{const l=document.createElement('label');el[prop]=cfg[key];el[ev]=()=>restyle({[key]:key==='size'?+el[prop]:el[prop]});l.append(name,el);p.append(l)};
@@ -231,6 +244,8 @@ function settings(){const p=$('set');p.innerHTML='<h3>Settings</h3>';
  for(const[n,k]of[['Wall color','wall'],['Text color','text'],['Paper color','paper'],['Grid color','grid']])row(n,input('color'),k);
  row('Show grid',input('checkbox'),'lines','checked');row('Show lengths',input('checkbox'),'dims','checked');
  const r=document.createElement('button');r.textContent='Reset look';r.onclick=()=>{restyle(BASE);settings()};p.append(r)}
+add('Turn view',spin);
+document.fonts.onloadingdone=draw;
 add('Settings',()=>$('set').classList.toggle('open'));settings();
 new ResizeObserver(draw).observe($('wrap'));
 setTool('wall');

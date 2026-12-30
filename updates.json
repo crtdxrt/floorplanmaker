@@ -1,13 +1,13 @@
 {
   "updates": [
     {
-      "date": "2026-12-28",
-      "title": "First release",
+      "date": "2026-12-29",
+      "title": "Rotate Update!",
       "changes": [
-        "Draw straight and angled walls on a stud grid",
-        "Add doors, room names and an R6 size reference",
-        "Export as PNG, JPG or JSON",
-        "Themes and smooth WASD and zoom controls"
+        "Added camera rotate",
+        "Added an R6 reference for scaling",
+        "Added Export as PNG, JPG or JSON",
+        "Added more fonts in settings"
       ]
     }
   ]
