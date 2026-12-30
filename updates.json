@@ -7,7 +7,8 @@
         "Added camera rotate",
         "Added an R6 reference for scaling",
         "Added Export as PNG, JPG or JSON",
-        "Added more fonts in settings"
+        "Added more fonts in settings",
+        "Added circle walls (makes circles)",
       ]
     }
   ]
